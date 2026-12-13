@@ -2,6 +2,7 @@
 
 #include "glyphs.h"
 
+#include <QLineF>
 #include <QLoggingCategory>
 #include <QPainter>
 #include <QQuickWindow>
@@ -18,6 +19,8 @@ namespace {
 
 const QColor Paper("#0e0e10");
 const QColor Guide("#25252b");
+const QColor Current("#1f4a2c");
+const QColor Later("#1c1c21");
 const QColor Road("#3b3b43");
 const QColor Go("#34c759");
 constexpr double FingerPixels = 56;
@@ -172,27 +175,36 @@ void TraceView::paint(QPainter *painter) {
     const int current = m_lesson->currentStroke();
     const int index = m_lesson->progressIndex();
 
-    // The path to follow, which becomes a road once it's all traced.
+    // The path to follow, which becomes a road once it's all traced. While
+    // tracing, the stroke to follow now is tinted green and the ones still to
+    // come are dimmed, so two strokes leaving the same point (the top of an
+    // A) never leave a child guessing which way to go.
     painter->setBrush(Qt::NoBrush);
-    for (const auto &stroke : strokes) {
-        painter->setPen(roundPen(done ? Road : Guide, 22));
-        painter->drawPath(polyline(stroke));
+    // The current stroke goes last, so it stays on top where strokes cross.
+    QVector<int> order;
+    for (int s = 0; s < strokes.size(); ++s)
+        if (s != current)
+            order << s;
+    if (current < strokes.size())
+        order << current;
+    for (int s : order) {
+        const QColor color = done ? Road : s == current ? Current : s > current ? Later : Guide;
+        painter->setPen(roundPen(color, 22));
+        painter->drawPath(polyline(strokes[s]));
     }
-    for (const auto &stroke : strokes) {
+    for (int s : order) {
         painter->setPen(done ? cosmeticPen(QColor(255, 255, 255, 170), 2, {5, 5})
-                             : cosmeticPen(QColor(255, 255, 255, 60), 2, {1, 4}));
-        painter->drawPath(polyline(stroke));
+                        : s == current ? cosmeticPen(QColor(255, 255, 255, 110), 2, {1, 4})
+                                       : cosmeticPen(QColor(255, 255, 255, 35), 2, {1, 4}));
+        painter->drawPath(polyline(strokes[s]));
     }
 
-    if (!done) {
-        // Arrows show which way each stroke still to do goes.
-        painter->setPen(roundPen(QColor(255, 255, 255, 90), 2.4));
-        for (int s = current; s < strokes.size(); ++s) {
-            const auto &stroke = strokes[s];
-            if (Glyphs::length(stroke) < 8)
-                continue;
-            const int from = s == current ? index + 12 : 12;
-            for (int i = from; i < stroke.size() - 6; i += 16)
+    if (!done && current < strokes.size()) {
+        // Arrows along the stroke to follow now, and only that one.
+        const auto &stroke = strokes[current];
+        if (Glyphs::length(stroke) >= 8) {
+            painter->setPen(roundPen(QColor(255, 255, 255, 170), 2.6));
+            for (int i = index + 24; i < stroke.size() - 6; i += 14)
                 chevron(painter, stroke[i], heading(stroke, i), 5);
         }
     }
@@ -210,7 +222,8 @@ void TraceView::paint(QPainter *painter) {
         // green dot where the finger goes next, gently breathing.
         const int letter = m_lesson->strokeLetter(current);
         for (int s = strokes.size() - 1; s > current; --s)
-            if (m_lesson->strokeLetter(s) == letter)
+            if (m_lesson->strokeLetter(s) == letter
+                && QLineF(strokes[s].first(), strokes[current][index]).length() > 20)
                 badge(painter, strokes[s].first(), 9, QColor("#4a4a52"), Qt::white, m_lesson->strokeNumber(s));
 
         const auto &stroke = strokes[current];
@@ -220,6 +233,13 @@ void TraceView::paint(QPainter *painter) {
         const double halo = 14 + 4 * m_pulse;
         painter->drawEllipse(at, halo, halo);
         badge(painter, at, 12, Go, Qt::black, m_lesson->strokeNumber(current));
+
+        if (Glyphs::length(stroke) >= 8) {
+            const int lead = std::min<int>(stroke.size() - 1, index + 12 + int(3 * m_pulse));
+            painter->setPen(roundPen(Go, 4.5));
+            painter->setBrush(Qt::NoBrush);
+            chevron(painter, stroke[lead], heading(stroke, lead), 8);
+        }
     }
 
     // Where the finger has been during this touch, on the path or not.
