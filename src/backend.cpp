@@ -3,6 +3,7 @@
 #include "glyphs.h"
 
 #include <QLineF>
+#include <limits>
 #include <cmath>
 
 namespace {
@@ -33,9 +34,11 @@ bool Backend::supports(const QString &text) const {
 
 void Backend::setText(const QString &text) {
     const QString limited = text.left(MaxLength);
-    if (limited == m_text)
+    if (limited == m_text && !m_drawingMode)
         return;
+    // Typing a letter always means tracing letters.
     m_text = limited;
+    m_drawingMode = false;
     rebuild();
     emit textChanged();
     emit progressChanged();
@@ -46,7 +49,26 @@ void Backend::rebuild() {
     m_strokeLetter.clear();
     m_strokeNumber.clear();
     m_missing.clear();
+    if (m_drawingMode)
+        buildDrawing();
+    else
+        buildText();
 
+    m_journeyLength = 0;
+    for (int i = 0; i < m_strokes.size(); ++i) {
+        if (i > 0)
+            m_journeyLength += distance(m_strokes[i - 1].last(), m_strokes[i].first()) * HopWeight;
+        m_journeyLength += Glyphs::length(m_strokes[i]);
+    }
+
+    m_stroke = 0;
+    m_index = 0;
+    m_tracing = false;
+    m_undo.clear();
+    m_redo.clear();
+}
+
+void Backend::buildText() {
     double x = 0;
     int letter = 0;
     for (QChar c : m_text) {
@@ -79,6 +101,8 @@ void Backend::rebuild() {
     // Only as tall as the letters need: the capital line and baseline always
     // show, accents and descenders add room only when the text has them, so
     // a child's letter fills as much of the screen as it can.
+    m_left = 0;
+    m_right = std::max(m_width, 60.0);
     m_top = Glyphs::CapLine;
     m_bottom = Glyphs::BaseLine;
     for (const auto &stroke : m_strokes)
@@ -88,23 +112,70 @@ void Backend::rebuild() {
         }
     m_top -= Margin;
     m_bottom += Margin;
+}
 
-    m_journeyLength = 0;
-    for (int i = 0; i < m_strokes.size(); ++i) {
-        if (i > 0)
-            m_journeyLength += distance(m_strokes[i - 1].last(), m_strokes[i].first()) * HopWeight;
-        m_journeyLength += Glyphs::length(m_strokes[i]);
+void Backend::buildDrawing() {
+    const Drawing &drawing = Drawings::all()[m_drawing];
+    int number = 1;
+    for (const QString &path : drawing.strokes) {
+        m_strokes << Glyphs::resample(Glyphs::outline(path), Spacing);
+        m_strokeLetter << 0;
+        m_strokeNumber << number++;
     }
 
-    m_stroke = 0;
-    m_index = 0;
-    m_tracing = false;
-    m_undo.clear();
-    m_redo.clear();
+    // Fit the picture with its fills, which can reach past the strokes.
+    QVector<QVector<QPointF>> outlines = m_strokes;
+    for (const auto &fill : drawing.fills)
+        outlines << Glyphs::outline(fill.path);
+    m_left = m_top = std::numeric_limits<double>::max();
+    m_right = m_bottom = std::numeric_limits<double>::lowest();
+    for (const auto &outline : outlines)
+        for (const QPointF &p : outline) {
+            m_left = std::min(m_left, p.x());
+            m_right = std::max(m_right, p.x());
+            m_top = std::min(m_top, p.y());
+            m_bottom = std::max(m_bottom, p.y());
+        }
+    m_left -= Margin;
+    m_right += Margin;
+    m_top -= Margin;
+    m_bottom += Margin;
+    m_width = m_right - m_left;
+}
+
+void Backend::setDrawingMode(bool on) {
+    if (on == m_drawingMode)
+        return;
+    m_drawingMode = on;
+    rebuild();
+    emit textChanged();
+    emit progressChanged();
+}
+
+void Backend::setDrawing(int index) {
+    index = std::clamp(index, 0, int(Drawings::all().size()) - 1);
+    if (index == m_drawing && m_drawingMode)
+        return;
+    m_drawing = index;
+    m_drawingMode = true;
+    rebuild();
+    emit textChanged();
+    emit progressChanged();
+}
+
+QStringList Backend::drawingNames() const {
+    QStringList names;
+    for (const auto &drawing : Drawings::all())
+        names << drawing.name;
+    return names;
+}
+
+const Drawing *Backend::currentDrawing() const {
+    return m_drawingMode ? &Drawings::all()[m_drawing] : nullptr;
 }
 
 QRectF Backend::bounds() const {
-    return QRectF(0, m_top, std::max(m_width, 60.0), m_bottom - m_top);
+    return QRectF(m_left, m_top, m_right - m_left, m_bottom - m_top);
 }
 
 bool Backend::press(QPointF point) {
@@ -237,6 +308,11 @@ void Backend::next() { stepSequence(1); }
 void Backend::previous() { stepSequence(-1); }
 
 void Backend::stepSequence(int direction) {
+    if (m_drawingMode) {
+        const int count = Drawings::all().size();
+        setDrawing((m_drawing + direction + count) % count);
+        return;
+    }
     const QString order = sequence();
     const int at = m_text.size() == 1 ? order.indexOf(m_text[0]) : -1;
     if (at < 0) {

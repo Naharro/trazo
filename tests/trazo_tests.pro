@@ -5,5 +5,5 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/glyphs.h ../src/theme.h ../src/translator.h
-SOURCES += trazo_tests.cpp ../src/backend.cpp ../src/glyphs.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/backend.h ../src/drawings.h ../src/glyphs.h ../src/theme.h ../src/translator.h
+SOURCES += trazo_tests.cpp ../src/backend.cpp ../src/drawings.cpp ../src/glyphs.cpp ../src/theme.cpp ../src/translator.cpp

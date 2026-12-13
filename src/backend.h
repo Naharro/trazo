@@ -7,6 +7,8 @@
 #include <QVector>
 #include <algorithm>
 
+#include "drawings.h"
+
 // Where the car is along the finished route, in letter units.
 struct CarPose {
     QPointF position;
@@ -30,6 +32,9 @@ class Backend : public QObject {
     Q_PROPERTY(bool completed READ completed NOTIFY progressChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY progressChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY progressChanged)
+    Q_PROPERTY(bool drawingMode READ drawingMode WRITE setDrawingMode NOTIFY textChanged)
+    Q_PROPERTY(int drawing READ drawing WRITE setDrawing NOTIFY textChanged)
+    Q_PROPERTY(QStringList drawingNames READ drawingNames CONSTANT)
 
 public:
     static constexpr int MaxLength = 12;
@@ -59,6 +64,14 @@ public:
     QString text() const { return m_text; }
     void setText(const QString &text);
     QString missing() const { return m_missing; }
+
+    // Drawings mode traces a shape or picture instead of the text.
+    bool drawingMode() const { return m_drawingMode; }
+    void setDrawingMode(bool on);
+    int drawing() const { return m_drawing; }
+    void setDrawing(int index);
+    QStringList drawingNames() const;
+    const Drawing *currentDrawing() const;
 
     int strokeCount() const { return m_strokes.size(); }
     int currentStroke() const { return m_stroke; }
@@ -107,6 +120,8 @@ private:
     };
 
     void rebuild();
+    void buildText();
+    void buildDrawing();
     void step(QPointF point);
     void completeStroke(QPointF point);
     void restore(State state);
@@ -117,7 +132,9 @@ private:
     QVector<QVector<QPointF>> m_strokes;
     QVector<int> m_strokeLetter, m_strokeNumber;
     double m_width = 0;
-    double m_top = 0, m_bottom = 100;
+    double m_left = 0, m_right = 60, m_top = 0, m_bottom = 100;
+    bool m_drawingMode = false;
+    int m_drawing = 0;
     double m_journeyLength = 0;
     double m_finger = 0;
 

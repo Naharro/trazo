@@ -18,6 +18,7 @@ class TraceView : public QQuickPaintedItem {
     Q_PROPERTY(double carProgress READ carProgress WRITE setCarProgress NOTIFY carChanged)
     Q_PROPERTY(bool carVisible READ carVisible WRITE setCarVisible NOTIFY carChanged)
     Q_PROPERTY(double pulse READ pulse WRITE setPulse NOTIFY pulseChanged)
+    Q_PROPERTY(double colorProgress READ colorProgress WRITE setColorProgress NOTIFY colorChanged)
 
 public:
     explicit TraceView(QQuickItem *parent = nullptr);
@@ -32,6 +33,9 @@ public:
     void setCarVisible(bool visible);
     double pulse() const { return m_pulse; }
     void setPulse(double pulse);
+    // How far a finished drawing has coloured in, 0 to 1.
+    double colorProgress() const { return m_colorProgress; }
+    void setColorProgress(double progress);
 
     void paint(QPainter *painter) override;
 
@@ -40,6 +44,7 @@ signals:
     void accentChanged();
     void carChanged();
     void pulseChanged();
+    void colorChanged();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -52,6 +57,7 @@ private:
     QTransform toPixels() const;
     QPointF toLetters(QPointF pixel) const;
     void paintCar(QPainter *painter) const;
+    void paintColored(QPainter *painter) const;
     void pointerPressed(QPointF pixel, const QString &device);
     void pointerMoved(QPointF pixel);
     void pointerReleased();
@@ -61,5 +67,6 @@ private:
     double m_carProgress = 0;
     bool m_carVisible = false;
     double m_pulse = 0;
+    double m_colorProgress = 0;
     QVector<QPointF> m_trail;
 };

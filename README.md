@@ -14,14 +14,19 @@ It knows capitals, lowercase print, digits, ñ, and accented vowels
 Lifting the finger or wandering off the line keeps what's been traced; the
 green dot shows where to pick up again.
 
+**Drawings** mode traces shapes (circle, square, triangle, rectangle, diamond,
+star, heart) and simple pictures (house, car, truck, caravan, tree, sun, boat,
+fish). When the last stroke is done, the picture colours itself in.
+
 ## Shortcuts
 
 | Key            | Action                   |
 | -------------- | ------------------------ |
 | A–Z, 0–9       | Pick that letter         |
+| Ctrl+D         | Letters or drawings      |
 | Ctrl+L         | Type a letter or word    |
-| Space / →      | Next letter              |
-| ←              | Previous letter          |
+| Space / →      | Next one                 |
+| ←              | Previous one             |
 | Ctrl+R         | Start over               |
 | Ctrl+Z         | Undo the last stroke     |
 | Ctrl+Shift+Z   | Redo                     |

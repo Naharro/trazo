@@ -5,6 +5,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "drawings.h"
 #include "glyphs.h"
 #include "theme.h"
 #include "translator.h"
@@ -39,6 +40,44 @@ private slots:
             traceAll(backend);
             QCOMPARE(finished.count(), 1);
         }
+    }
+
+    void everyDrawingCanBeTraced()
+    {
+        Backend backend;
+        for (int i = 0; i < Drawings::all().size(); ++i) {
+            backend.setDrawing(i);
+            QVERIFY(backend.drawingMode());
+            QVERIFY2(backend.strokeCount() > 0, qPrintable(Drawings::all()[i].name));
+            QVERIFY(backend.currentDrawing());
+            const QRectF bounds = backend.bounds();
+            for (const auto &stroke : backend.strokes())
+                for (const QPointF &p : stroke)
+                    QVERIFY2(bounds.contains(p), qPrintable(Drawings::all()[i].name));
+            QSignalSpy finished(&backend, &Backend::finished);
+            traceAll(backend);
+            QCOMPARE(finished.count(), 1);
+        }
+    }
+
+    void modesSwitchBetweenTextAndDrawings()
+    {
+        Backend backend;
+        backend.setText("casa");
+        backend.setDrawingMode(true);
+        QCOMPARE(backend.strokeCount(), Drawings::all()[0].strokes.size());
+        backend.next();
+        QCOMPARE(backend.drawing(), 1);
+        backend.previous();
+        backend.previous();
+        QCOMPARE(backend.drawing(), Drawings::all().size() - 1);
+        backend.setDrawingMode(false);
+        QCOMPARE(backend.text(), QString("casa"));
+        QCOMPARE(backend.strokeCount(), 6);
+        // Typing always goes back to letters.
+        backend.setDrawingMode(true);
+        backend.setText("casa");
+        QVERIFY(!backend.drawingMode());
     }
 
     void glyphsStayInsideTheNotebook()

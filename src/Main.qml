@@ -26,7 +26,9 @@ ApplicationWindow {
 
     function stopCar() {
         carAnimation.stop()
+        colorAnimation.stop()
         view.carVisible = false
+        view.colorProgress = 0
         celebrating = false
     }
     function say(message) {
@@ -50,7 +52,14 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+R"; context: Qt.ApplicationShortcut; onActivated: backend.restart() }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; onActivated: backend.undo() }
     Shortcut { sequences: ["Ctrl+Shift+Z", StandardKey.Redo]; context: Qt.ApplicationShortcut; onActivated: backend.redo() }
-    Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; onActivated: { field.forceActiveFocus(); field.selectAll() } }
+    Shortcut {
+        sequence: "Ctrl+L"; context: Qt.ApplicationShortcut
+        onActivated: { backend.drawingMode = false; field.forceActiveFocus(); field.selectAll() }
+    }
+    Shortcut {
+        sequence: "Ctrl+D"; context: Qt.ApplicationShortcut
+        onActivated: { backend.drawingMode = !backend.drawingMode; win.backToTracing() }
+    }
     Shortcut {
         sequence: "Escape"; context: Qt.ApplicationShortcut
         onActivated: win.helpVisible ? win.helpVisible = false : win.backToTracing()
@@ -60,10 +69,16 @@ ApplicationWindow {
         target: backend
         function onTextChanged() { win.stopCar() }
         function onProgressChanged() { if (!backend.completed) win.stopCar() }
+        // Letters get the car; drawings colour themselves in.
         function onFinished() {
-            view.carProgress = 0
-            view.carVisible = true
-            carAnimation.restart()
+            if (backend.drawingMode) {
+                view.colorProgress = 0
+                colorAnimation.restart()
+            } else {
+                view.carProgress = 0
+                view.carVisible = true
+                carAnimation.restart()
+            }
         }
         function onMissed() { win.say(qsTr("Start at the green dot")) }
         function onLost() { win.say(qsTr("Oops! Go back to the green dot")) }
@@ -79,6 +94,17 @@ ApplicationWindow {
         to: 1
         duration: Math.max(2200, backend.journeyLength / 150 * 1000)
         easing.type: Easing.InOutSine
+        onFinished: win.celebrating = true
+    }
+
+    NumberAnimation {
+        id: colorAnimation
+        target: view
+        property: "colorProgress"
+        from: 0
+        to: 1
+        duration: 1600
+        easing.type: Easing.InOutQuad
         onFinished: win.celebrating = true
     }
 
@@ -98,9 +124,44 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
 
+                TabBar {
+                    id: modes
+                    Layout.preferredWidth: 280
+                    currentIndex: backend.drawingMode ? 1 : 0
+                    background: null
+                    TabButton {
+                        text: qsTr("Letters")
+                        font.pixelSize: 18
+                        onClicked: { backend.drawingMode = false; win.backToTracing() }
+                    }
+                    TabButton {
+                        text: qsTr("Drawings")
+                        font.pixelSize: 18
+                        onClicked: { backend.drawingMode = true; win.backToTracing() }
+                    }
+                }
+                ComboBox {
+                    id: picker
+                    visible: backend.drawingMode
+                    Layout.preferredWidth: 260
+                    font.pixelSize: 20
+                    model: backend.drawingNames
+                    currentIndex: backend.drawing
+                    displayText: qsTr(currentText)
+                    delegate: ItemDelegate {
+                        required property string modelData
+                        required property int index
+                        width: picker.width
+                        text: qsTr(modelData)
+                        font.pixelSize: 18
+                        highlighted: picker.highlightedIndex === index
+                    }
+                    onActivated: (index) => { backend.drawing = index; win.backToTracing() }
+                }
                 TextField {
                     id: field
-                    Layout.preferredWidth: 300
+                    visible: !backend.drawingMode
+                    Layout.preferredWidth: 260
                     placeholderText: qsTr("Letter or word")
                     text: backend.text
                     maximumLength: 12
@@ -113,14 +174,14 @@ ApplicationWindow {
                     font.pixelSize: 28
                     onClicked: { backend.previous(); win.backToTracing() }
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Previous letter")
+                    ToolTip.text: backend.drawingMode ? qsTr("Previous drawing") : qsTr("Previous letter")
                 }
                 ToolButton {
                     text: "›"
                     font.pixelSize: 28
                     onClicked: { backend.next(); win.backToTracing() }
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Next letter")
+                    ToolTip.text: backend.drawingMode ? qsTr("Next drawing") : qsTr("Next letter")
                 }
                 Label {
                     Layout.fillWidth: true
@@ -159,7 +220,7 @@ ApplicationWindow {
                 // Pressing a letter on the keyboard picks it, so a child can
                 // choose without the text field.
                 Keys.onPressed: (event) => {
-                    if (event.text.length === 1 && event.text.trim() !== "" && event.text !== "?"
+                    if (!backend.drawingMode && event.text.length === 1 && event.text.trim() !== "" && event.text !== "?"
                             && !(event.modifiers & Qt.ControlModifier) && backend.supports(event.text)) {
                         backend.text = event.text
                         event.accepted = true
@@ -188,7 +249,7 @@ ApplicationWindow {
                     font.pixelSize: 20
                     color: win.flash !== "" ? "#ffb347" : "#c8c8d0"
                     text: win.flash !== "" ? win.flash
-                        : backend.completed ? qsTr("Here comes the car!")
+                        : backend.completed ? (backend.drawingMode ? qsTr("Let's colour it in!") : qsTr("Here comes the car!"))
                         : backend.strokeCount === 0 ? qsTr("Type a letter or a word to trace")
                         : backend.started ? qsTr("Keep going, follow the arrows")
                         : qsTr("Put your finger on the green dot and follow the arrows")
@@ -260,9 +321,10 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             ["A–Z, 0–9", qsTr("Pick that letter")],
+                            ["Ctrl+D", qsTr("Letters or drawings")],
                             ["Ctrl+L", qsTr("Type a letter or word")],
-                            ["Space / →", qsTr("Next letter")],
-                            ["←", qsTr("Previous letter")],
+                            ["Space / →", qsTr("Next one")],
+                            ["←", qsTr("Previous one")],
                             ["Ctrl+R", qsTr("Start over")],
                             ["Ctrl+Z", qsTr("Undo the last stroke")],
                             ["Ctrl+Shift+Z", qsTr("Redo")],

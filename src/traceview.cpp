@@ -139,6 +139,14 @@ void TraceView::setPulse(double pulse) {
         update();
 }
 
+void TraceView::setColorProgress(double progress) {
+    if (qFuzzyCompare(m_colorProgress, progress))
+        return;
+    m_colorProgress = progress;
+    emit colorChanged();
+    update();
+}
+
 QTransform TraceView::toPixels() const {
     QRectF bounds = m_lesson ? m_lesson->bounds() : QRectF(0, Glyphs::Top, 60, Glyphs::Bottom - Glyphs::Top);
     bounds.adjust(-16, 0, 16, 0);
@@ -160,24 +168,32 @@ void TraceView::paint(QPainter *painter) {
     // it draws everything at 1/scale, squeezed into the top-left corner.
     painter->setTransform(toPixels(), true);
 
-    // Notebook lines: capital line, the dashed x-height line, the baseline,
-    // and the descender line.
-    const QRectF bounds = m_lesson->bounds();
-    const double left = bounds.left() - 28, right = bounds.right() + 28;
-    auto rule = [&](double y, const QPen &pen) {
-        painter->setPen(pen);
-        painter->drawLine(QPointF(left, y), QPointF(right, y));
-    };
-    rule(Glyphs::CapLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5));
-    rule(Glyphs::MidLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5, {4, 6}));
-    rule(Glyphs::BaseLine, cosmeticPen(QColor(255, 255, 255, 70), 2));
-    if (bounds.bottom() > Glyphs::DescentLine)
-        rule(Glyphs::DescentLine, cosmeticPen(QColor(255, 255, 255, 20), 1.5));
+    const bool drawing = m_lesson->drawingMode();
+    if (!drawing) {
+        // Notebook lines: capital line, the dashed x-height line, the baseline,
+        // and the descender line.
+        const QRectF bounds = m_lesson->bounds();
+        const double left = bounds.left() - 28, right = bounds.right() + 28;
+        auto rule = [&](double y, const QPen &pen) {
+            painter->setPen(pen);
+            painter->drawLine(QPointF(left, y), QPointF(right, y));
+        };
+        rule(Glyphs::CapLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5));
+        rule(Glyphs::MidLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5, {4, 6}));
+        rule(Glyphs::BaseLine, cosmeticPen(QColor(255, 255, 255, 70), 2));
+        if (bounds.bottom() > Glyphs::DescentLine)
+            rule(Glyphs::DescentLine, cosmeticPen(QColor(255, 255, 255, 20), 1.5));
+    }
 
     const auto &strokes = m_lesson->strokes();
     const bool done = m_lesson->completed();
     const int current = m_lesson->currentStroke();
     const int index = m_lesson->progressIndex();
+
+    if (done && drawing) {
+        paintColored(painter);
+        return;
+    }
 
     // The path to follow, which becomes a road once it's all traced. While
     // tracing, the stroke to follow now is tinted green and the ones still to
@@ -255,6 +271,35 @@ void TraceView::paint(QPainter *painter) {
 
     if (m_carVisible)
         paintCar(painter);
+}
+
+// A finished drawing: what the child traced fades into the picture's
+// colours, with a light outline over them like a colouring book.
+void TraceView::paintColored(QPainter *painter) const {
+    const Drawing *drawing = m_lesson->currentDrawing();
+    const auto &strokes = m_lesson->strokes();
+    const double p = m_colorProgress;
+
+    painter->setOpacity(p);
+    painter->setPen(Qt::NoPen);
+    for (const auto &fill : drawing->fills) {
+        QPainterPath path = polyline(Glyphs::outline(fill.path));
+        path.closeSubpath();
+        painter->setBrush(fill.color);
+        painter->drawPath(path);
+    }
+    painter->setBrush(Qt::NoBrush);
+    for (int s = 0; s < strokes.size(); ++s) {
+        const QColor line = drawing->lineColors.value(s);
+        painter->setPen(roundPen(line.isValid() ? line : QColor("#f4f4f6"), line.isValid() ? 12 : 6));
+        painter->drawPath(polyline(strokes[s]));
+    }
+
+    painter->setOpacity(1 - p);
+    painter->setPen(roundPen(m_accent, 14));
+    for (const auto &stroke : strokes)
+        painter->drawPath(polyline(stroke));
+    painter->setOpacity(1);
 }
 
 void TraceView::paintCar(QPainter *painter) const {
