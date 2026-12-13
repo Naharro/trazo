@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Trazo
+Comment=Learn to write letters by tracing them
+Comment[es]=Aprende a escribir las letras repasándolas
+Exec=trazo
+Icon=trazo
+Terminal=false
+Categories=Education;Kids;
+StartupWMClass=trazo
