@@ -91,8 +91,8 @@ ApplicationWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 16
-            spacing: 10
+            anchors.margins: 12
+            spacing: 4
 
             RowLayout {
                 Layout.fillWidth: true
@@ -177,7 +177,7 @@ ApplicationWindow {
             // the letters so it never covers a descender.
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 64
+                Layout.preferredHeight: 52
 
                 Label {
                     anchors.fill: parent

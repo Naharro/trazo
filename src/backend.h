@@ -43,6 +43,8 @@ public:
     static constexpr double LookAhead = 40;
     static constexpr double LetterGap = 24;
     static constexpr double SpaceWidth = 40;
+    // Room around the letters for the guide's width and the green dot's halo.
+    static constexpr double Margin = 20;
 
     explicit Backend(QObject *parent = nullptr);
 
@@ -115,6 +117,7 @@ private:
     QVector<QVector<QPointF>> m_strokes;
     QVector<int> m_strokeLetter, m_strokeNumber;
     double m_width = 0;
+    double m_top = 0, m_bottom = 100;
     double m_journeyLength = 0;
     double m_finger = 0;
 

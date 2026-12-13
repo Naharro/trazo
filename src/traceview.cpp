@@ -141,7 +141,7 @@ void TraceView::setPulse(double pulse) {
 
 QTransform TraceView::toPixels() const {
     QRectF bounds = m_lesson ? m_lesson->bounds() : QRectF(0, Glyphs::Top, 60, Glyphs::Bottom - Glyphs::Top);
-    bounds.adjust(-32, -4, 32, 4);
+    bounds.adjust(-16, 0, 16, 0);
     const double scale = std::min(width() / bounds.width(), height() / bounds.height());
     const double x = (width() - bounds.width() * scale) / 2 - bounds.left() * scale;
     const double y = (height() - bounds.height() * scale) / 2 - bounds.top() * scale;
@@ -155,7 +155,10 @@ void TraceView::paint(QPainter *painter) {
         return;
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setRenderHint(QPainter::TextAntialiasing);
-    painter->setTransform(toPixels());
+    // Combine with, never replace, the transform Qt already set: on a scaled
+    // screen it maps item pixels to the texture's device pixels, and losing
+    // it draws everything at 1/scale, squeezed into the top-left corner.
+    painter->setTransform(toPixels(), true);
 
     // Notebook lines: capital line, the dashed x-height line, the baseline,
     // and the descender line.
@@ -168,7 +171,8 @@ void TraceView::paint(QPainter *painter) {
     rule(Glyphs::CapLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5));
     rule(Glyphs::MidLine, cosmeticPen(QColor(255, 255, 255, 30), 1.5, {4, 6}));
     rule(Glyphs::BaseLine, cosmeticPen(QColor(255, 255, 255, 70), 2));
-    rule(Glyphs::DescentLine, cosmeticPen(QColor(255, 255, 255, 20), 1.5));
+    if (bounds.bottom() > Glyphs::DescentLine)
+        rule(Glyphs::DescentLine, cosmeticPen(QColor(255, 255, 255, 20), 1.5));
 
     const auto &strokes = m_lesson->strokes();
     const bool done = m_lesson->completed();

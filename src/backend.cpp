@@ -76,6 +76,19 @@ void Backend::rebuild() {
     }
     m_width = x;
 
+    // Only as tall as the letters need: the capital line and baseline always
+    // show, accents and descenders add room only when the text has them, so
+    // a child's letter fills as much of the screen as it can.
+    m_top = Glyphs::CapLine;
+    m_bottom = Glyphs::BaseLine;
+    for (const auto &stroke : m_strokes)
+        for (const QPointF &p : stroke) {
+            m_top = std::min(m_top, p.y());
+            m_bottom = std::max(m_bottom, p.y());
+        }
+    m_top -= Margin;
+    m_bottom += Margin;
+
     m_journeyLength = 0;
     for (int i = 0; i < m_strokes.size(); ++i) {
         if (i > 0)
@@ -91,7 +104,7 @@ void Backend::rebuild() {
 }
 
 QRectF Backend::bounds() const {
-    return QRectF(0, Glyphs::Top, std::max(m_width, 60.0), Glyphs::Bottom - Glyphs::Top);
+    return QRectF(0, m_top, std::max(m_width, 60.0), m_bottom - m_top);
 }
 
 bool Backend::press(QPointF point) {

@@ -7,11 +7,9 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QUrl>
-#include <QWindow>
 
 #include "backend.h"
 #include "theme.h"
-#include "touchfix.h"
 #include "traceview.h"
 #include "translator.h"
 
@@ -47,8 +45,6 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
-    if (auto *window = qobject_cast<QWindow *>(engine.rootObjects().first()))
-        new TouchFix(window);
 
     return app.exec();
 }
